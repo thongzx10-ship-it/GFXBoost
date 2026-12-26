@@ -14,7 +14,7 @@ jobs:
       - name: Compile dylib
         run: |
           clang-18 -target arm64-apple-ios16.0 -isysroot "$PWD/sdks/iPhoneOS16.5.sdk" \
-            --ld-path=/usr/bin/ld64.lld-18 -dynamiclib -fobjc-arc -O2 GFXBoost.m -o GFXBoost.dylib \
+            -fuse-ld=lld -dynamiclib -fobjc-arc -O2 GFXBoost.m -o GFXBoost.dylib \
             -lobjc -framework Foundation -framework UIKit -framework Metal \
             -framework QuartzCore -framework CoreGraphics \
             -install_name @executable_path/GFXBoost.dylib
