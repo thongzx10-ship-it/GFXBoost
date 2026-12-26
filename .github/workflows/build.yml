@@ -2,16 +2,22 @@ name: Build GFXBoost
 on: [push, workflow_dispatch]
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: Get compiler and iOS SDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks
+          git -C sdks sparse-checkout set iPhoneOS16.5.sdk
       - name: Compile dylib
         run: |
-          xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=16.0 \
-            -dynamiclib -fobjc-arc -O2 GFXBoost.m -o GFXBoost.dylib \
-            -framework Foundation -framework UIKit -framework Metal -framework QuartzCore -framework CoreGraphics \
+          clang-18 -target arm64-apple-ios16.0 -isysroot "$PWD/sdks/iPhoneOS16.5.sdk" \
+            --ld-path=/usr/bin/ld64.lld-18 -dynamiclib -fobjc-arc -O2 GFXBoost.m -o GFXBoost.dylib \
+            -lobjc -framework Foundation -framework UIKit -framework Metal \
+            -framework QuartzCore -framework CoreGraphics \
             -install_name @executable_path/GFXBoost.dylib
-          codesign -f -s - GFXBoost.dylib
       - uses: actions/upload-artifact@v4
         with:
           name: GFXBoost
