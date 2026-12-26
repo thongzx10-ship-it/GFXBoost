@@ -7,58 +7,56 @@
 #import <objc/runtime.h>
 
 // Effect settings are inside the shader: edit the numbers marked "TUNE".
-static NSString *const kShader = @R"MSL(
-#include <metal_stdlib>
-using namespace metal;
-struct V { float4 pos [[position]]; };
-vertex V vs(uint i [[vertex_id]]) {
-    float2 p = float2((i << 1) & 2, i & 2);
-    V o; o.pos = float4(p * 2.0 - 1.0, 0.0, 1.0); return o;
-}
-static float3 toSRGB(float3 c) {
-    return select(1.055 * pow(c, float3(1.0 / 2.4)) - 0.055, c * 12.92, c <= 0.0031308);
-}
-static float3 toLinear(float3 c) {
-    return select(pow((c + 0.055) / 1.055, float3(2.4)), c / 12.92, c <= 0.04045);
-}
-static float3 px(texture2d<float> t, int2 q, uint srgb) {
-    q = clamp(q, int2(0), int2(int(t.get_width()) - 1, int(t.get_height()) - 1));
-    float3 c = t.read(uint2(q)).rgb;
-    return srgb ? toSRGB(c) : c;
-}
-static float3 applyLUT(texture2d<float> lut, float3 c) {
-    constexpr sampler s(filter::linear, address::clamp_to_edge);
-    float b = c.b * 15.0, b0 = floor(b), b1 = min(b0 + 1.0, 15.0);
-    float2 uv = float2((c.r * 15.0 + 0.5) / 256.0, (c.g * 15.0 + 0.5) / 16.0);
-    float3 lo = lut.sample(s, uv + float2(b0 / 16.0, 0.0)).rgb;
-    float3 hi = lut.sample(s, uv + float2(b1 / 16.0, 0.0)).rgb;
-    return mix(lo, hi, float3(b - b0));
-}
-fragment float4 fs(V in [[stage_in]], texture2d<float> t [[texture(0)]],
-                   texture2d<float> lut [[texture(1)]],
-                   constant uint &srgb [[buffer(0)]],
-                   constant uint &hasLut [[buffer(1)]]) {
-    int2 p = int2(in.pos.xy);
-    float3 c = px(t, p, srgb);
-    float3 blur = (px(t, p + int2(1, 0), srgb) + px(t, p - int2(1, 0), srgb) +
-                   px(t, p + int2(0, 1), srgb) + px(t, p - int2(0, 1), srgb)) * 0.25;
-    c += clamp(c - blur, float3(-0.08), float3(0.08)) * 0.8;               // TUNE sharpen
-    if (hasLut) {
-        c = applyLUT(lut, saturate(c));
-    } else {
-        c *= 1.04;                                             // TUNE exposure
-        c = (c - 0.5) * 1.10 + 0.5;                            // TUNE contrast
-        float l = dot(c, float3(0.2126, 0.7152, 0.0722));
-        c = mix(float3(l), c, float3(1.18));                   // TUNE saturation
-        c *= float3(1.03, 1.00, 0.96);                         // TUNE warmth
-    }
-    float2 uv = in.pos.xy / float2(t.get_width(), t.get_height()) - 0.5;
-    c *= 1.0 - dot(uv, uv) * 0.30;                         // TUNE vignette
-    c = saturate(c);
-    if (srgb) c = toLinear(c);
-    return float4(c, t.read(uint2(p)).a);
-}
-)MSL";
+static NSString *const kShader = @"#include <metal_stdlib>\n"
+"using namespace metal;\n"
+"struct V { float4 pos [[position]]; };\n"
+"vertex V vs(uint i [[vertex_id]]) {\n"
+"    float2 p = float2((i << 1) & 2, i & 2);\n"
+"    V o; o.pos = float4(p * 2.0 - 1.0, 0.0, 1.0); return o;\n"
+"}\n"
+"static float3 toSRGB(float3 c) {\n"
+"    return select(1.055 * pow(c, float3(1.0 / 2.4)) - 0.055, c * 12.92, c <= 0.0031308);\n"
+"}\n"
+"static float3 toLinear(float3 c) {\n"
+"    return select(pow((c + 0.055) / 1.055, float3(2.4)), c / 12.92, c <= 0.04045);\n"
+"}\n"
+"static float3 px(texture2d<float> t, int2 q, uint srgb) {\n"
+"    q = clamp(q, int2(0), int2(int(t.get_width()) - 1, int(t.get_height()) - 1));\n"
+"    float3 c = t.read(uint2(q)).rgb;\n"
+"    return srgb ? toSRGB(c) : c;\n"
+"}\n"
+"static float3 applyLUT(texture2d<float> lut, float3 c) {\n"
+"    constexpr sampler s(filter::linear, address::clamp_to_edge);\n"
+"    float b = c.b * 15.0, b0 = floor(b), b1 = min(b0 + 1.0, 15.0);\n"
+"    float2 uv = float2((c.r * 15.0 + 0.5) / 256.0, (c.g * 15.0 + 0.5) / 16.0);\n"
+"    float3 lo = lut.sample(s, uv + float2(b0 / 16.0, 0.0)).rgb;\n"
+"    float3 hi = lut.sample(s, uv + float2(b1 / 16.0, 0.0)).rgb;\n"
+"    return mix(lo, hi, float3(b - b0));\n"
+"}\n"
+"fragment float4 fs(V in [[stage_in]], texture2d<float> t [[texture(0)]],\n"
+"                   texture2d<float> lut [[texture(1)]],\n"
+"                   constant uint &srgb [[buffer(0)]],\n"
+"                   constant uint &hasLut [[buffer(1)]]) {\n"
+"    int2 p = int2(in.pos.xy);\n"
+"    float3 c = px(t, p, srgb);\n"
+"    float3 blur = (px(t, p + int2(1, 0), srgb) + px(t, p - int2(1, 0), srgb) +\n"
+"                   px(t, p + int2(0, 1), srgb) + px(t, p - int2(0, 1), srgb)) * 0.25;\n"
+"    c += clamp(c - blur, float3(-0.08), float3(0.08)) * 0.8;               // TUNE sharpen\n"
+"    if (hasLut) {\n"
+"        c = applyLUT(lut, saturate(c));\n"
+"    } else {\n"
+"        c *= 1.04;                                             // TUNE exposure\n"
+"        c = (c - 0.5) * 1.10 + 0.5;                            // TUNE contrast\n"
+"        float l = dot(c, float3(0.2126, 0.7152, 0.0722));\n"
+"        c = mix(float3(l), c, float3(1.18));                   // TUNE saturation\n"
+"        c *= float3(1.03, 1.00, 0.96);                         // TUNE warmth\n"
+"    }\n"
+"    float2 uv = in.pos.xy / float2(t.get_width(), t.get_height()) - 0.5;\n"
+"    c *= 1.0 - dot(uv, uv) * 0.30;                         // TUNE vignette\n"
+"    c = saturate(c);\n"
+"    if (srgb) c = toLinear(c);\n"
+"    return float4(c, t.read(uint2(p)).a);\n"
+"}\n";
 
 static BOOL gEnabled = YES;
 static char kPendingKey;
